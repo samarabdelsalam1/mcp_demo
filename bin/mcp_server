@@ -1,0 +1,57 @@
+#!/usr/bin/env ruby
+require_relative '../config/environment'
+require 'json'
+
+$stdout.sync = true
+
+def handle_message(payload)
+  method = payload['method']
+  id = payload['id']
+
+  case method
+  when 'initialize'
+    {
+      jsonrpc: "2.0",
+      id: id,
+      result: {
+        protocolVersion: "2024-11-05",
+        capabilities: { tools: {} },
+        serverInfo: { name: "DockerRailsServer", version: "1.0.0" }
+      }
+    }
+  when 'tools/list'
+    {
+      jsonrpc: "2.0",
+      id: id,
+      result: {
+        tools: [
+          {
+            name: "fetch_all_users",
+            description: "Returns a list of all registered users.",
+            inputSchema: { type: "object", properties: {} }
+          }
+        ]
+      }
+    }
+  when 'tools/call'
+    if payload.dig('params', 'name') == 'fetch_all_users'
+      users = User.select(:id, :name, :email).to_a
+      {
+        jsonrpc: "2.0",
+        id: id,
+        result: { content: [{ type: "text", text: users.to_json }] }
+      }
+    else
+      { jsonrpc: "2.0", id: id, error: { code: -32601, message: "Tool not found" } }
+    end
+  end
+end
+
+$stdin.each_line do |line|
+  begin
+    request = JSON.parse(line.strip)
+    response = handle_message(request)
+    puts response.to_json if response
+  rescue JSON::ParserError
+  end
+end
